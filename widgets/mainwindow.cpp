@@ -15725,6 +15725,7 @@ void MainWindow::ZProcess ()
                               ui->cbAutoCQ->setChecked(false);
                               ui->le_autoRxLeft->setText(QString::number(ui->sb_autoRxCount->value()));
                               clearDX();
+                              auto_tx_mode(false);   // AutoRx window must not transmit
                               if (m_zdebug) log("ZProcess: Switched to AutoRx");
                             } else if (ui->sb_autoCQCount->value() > 0) {
                               ui->cbAutoCall->setChecked(false);

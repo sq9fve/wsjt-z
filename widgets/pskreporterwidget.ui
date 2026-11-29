@@ -30,16 +30,6 @@
     <number>0</number>
    </property>
    <item>
-    <widget class="QMenuBar" name="menuBar">
-     <widget class="QMenu" name="menuView">
-      <property name="title">
-       <string>&amp;View</string>
-      </property>
-     </widget>
-     <addaction name="menuView"/>
-    </widget>
-   </item>
-   <item>
     <widget class="QTableWidget" name="pskTable">
      <property name="styleSheet">
       <string notr="true"/>

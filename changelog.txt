@@ -1,4 +1,12 @@
 == Changelog
+V2.0.21
+[fixes]
+- PSK Reporter band-activity feed works again: the widget now queries the documented https://retrieve.pskreporter.info/query endpoint instead of the retired pskquery5.pl script (which stopped responding around Oct 22), requests only reception reports of your own call (senderCallsign + rronly=1) to cut response size and server load, and identifies the app via an appcontact parameter — the migration recommended by PSK Reporter's author Philip Gladstone in issue #170 (PR #171, SpudGunMan; follow-up on master removed the conflicting legacy "callsign" parameter and pointed appcontact at the project page).
+- PSK Reporter window: the manual refresh path (Ctrl+R / View > Refresh), which bypassed any rate limiting toward pskreporter.info, is removed — the window refreshes once on open and every 5 minutes thereafter. Polling now also stops while the window is closed and resumes with an immediate refresh when reopened, and the leftover empty View menu bar is gone. Window size is persisted across sessions (PR #131, SpudGunMan; close/reopen polling and menu-bar cleanup on master).
+
+[features]
+- AutoRx monitoring phase: with Auto mode switch enabled, the automation can insert a receive-only window of N cycles (new AutoRx count spin box, remaining count shown in the UI) into the AutoCall/AutoCQ rotation. On the switch into AutoRx the DX target is cleared and transmit is disabled, so the rig cannot send CQ or answer callers during the monitoring window (PR #134, SpudGunMan; TX-disable hardening on master).
+
 V2.0.20
 [fixes]
 - TCI audio: no more spurious "frequency is OOB" failure right after rig open. The OOB check previously read the band combo box before the TCI server's frequency had reached the rig state, and the first (invisible) failure silently closed and reopened the TCI connection. The guard now treats a zero/unknown rig frequency as "not ready yet" instead of OOB, and the TCI transceiver propagates the frequency immediately when the server sends it instead of waiting for the next poll cycle (SpudGunMan, issue #173, tested by SQ9FK on FLEX-6500/AetherSDR).

@@ -54,8 +54,6 @@ protected:
     void showEvent(QShowEvent * event) override;
     void closeEvent(QCloseEvent * event) override;
     void resizeEvent(QResizeEvent * event) override;
-
-
 };
 
 #endif // PSKREPORTERWIDGET_H

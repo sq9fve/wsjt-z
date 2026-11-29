@@ -15,6 +15,7 @@
 #include <QString>
 #include <QCloseEvent>
 #include <QShowEvent>
+#include <QSettings>
 
 PSKReporterWidget::PSKReporterWidget(QWidget *parent, Configuration * cfg, LogBook * log, MultiSettings * settings) :
     QWidget(parent),
@@ -52,6 +53,11 @@ PSKReporterWidget::~PSKReporterWidget()
 void PSKReporterWidget::showEvent(QShowEvent * event)
 {
     QWidget::showEvent(event);
+    // Resume polling when the window is reopened (timer is stopped on close)
+    if (!m_refreshTimer->isActive()) {
+        m_refreshTimer->start(5 * 60 * 1000);
+        refresh();
+    }
     // Restore saved size once at initial show
     if (!m_geometryRestored && m_settings) {
         m_geometryRestored = true;
@@ -70,8 +76,7 @@ void PSKReporterWidget::refresh(bool init) {
     QUrlQuery query;
     query.addQueryItem("flowStartSeconds", "-3600");
     query.addQueryItem("senderCallsign", m_config->my_callsign());
-    query.addQueryItem("callsign", m_config->my_callsign());
-    query.addQueryItem("appcontact", "wsjt-z@github");
+    query.addQueryItem("appcontact", "https://github.com/sq9fve/wsjt-z");
     query.addQueryItem("rronly", "1");
     QUrl url("https://retrieve.pskreporter.info/query");
     url.setQuery(query);
@@ -183,6 +188,8 @@ void PSKReporterWidget::on_pskTable_cellDoubleClicked(int row, int /*column*/)
 
 void PSKReporterWidget::closeEvent(QCloseEvent * event)
 {
+    // No point polling pskreporter.info while the window is closed
+    m_refreshTimer->stop();
     // Save window size
     if (m_settings) {
         auto * s = m_settings->settings();

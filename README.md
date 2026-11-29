@@ -41,6 +41,7 @@ Pre-built Windows installers and release notes are published on the GitHub **Rel
 ### Operating workflow
 - **Auto CQ** — call CQ unattended with configurable repeat count and band-rotation rules
 - **Auto Call** — automatically respond to filtered stations until a daily/QSO limit is reached
+- **AutoRx monitoring phase** — insert a receive-only window (configurable cycle count) into the Auto CQ / Auto Call rotation; transmit is disabled while monitoring
 - **Pounce mode** — lock onto a specific call until the QSO completes
 - **Priority call queue** — promote callsigns of interest to the front of the call list
 - **PSK-priority Auto Call** — optionally prefer stations already heard by PSK Reporter receivers on your band
@@ -68,7 +69,7 @@ Pre-built Windows installers and release notes are published on the GitHub **Rel
 - **DX Station Map** — world-map window plotting stations calling you and your logged QSOs
 - **Log rotation** — archive `wsjtx_log.adi` with a timestamped name from the File menu, or remotely via a UDP `RotateLog` message
 - **Audio alerts** — configurable per-event sounds
-- **PSK Reporter integration** — spotting plus band-activity feedback highlighting
+- **PSK Reporter integration** — spotting plus band-activity feedback highlighting, fed by the documented `retrieve.pskreporter.info` query API
 - **UDP control server** — optional inbound UDP `Configure` requests (mode/frequency/DX call, Auto-CQ/Auto-Call) for companion apps. Disabled by default; enabling it (**Accept UDP requests**) opens an unauthenticated control surface on all interfaces that can key your transmitter, so only enable it on a trusted network
 - **Larger Band Activity window** with improved column layout
 - **Custom alert rules**
