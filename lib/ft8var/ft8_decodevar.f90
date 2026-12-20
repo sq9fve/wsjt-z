@@ -30,7 +30,7 @@ contains
     use omp_lib
     use ft8_a7
 
-    use ft8_mod1, only : ndecodes,allmessages,allsnrs,allfreq,odd,even,nmsg,    &
+    use ft8_mod1, only : ndecodes,allmessages,allsnrs,allfreq,allxdt,odd,even,nmsg, &
          lastrxmsg,lasthcall,calldteven,calldtodd,incall,oddcopy,evencopy,      &
          avexdt,mycall,hiscall,dd8,nft8cycles,ncandallthr,nincallthr,evencq,    &
          oddcq,numcqsig,numdeccq,evenmyc,oddmyc,nummycsig,numdecmyc,lapmyc,     &
@@ -251,8 +251,10 @@ contains
 !$omp barrier
        endif
        
+       if(numthreads.eq.1) call timer('sync8v  ',0)
        call sync8var(nfa,nfb,syncmin,nfqso,candidate,ncand,jzb,jzt,ipass,       &
             lqsothread,ncandthin,ndtcenter)
+       if(numthreads.eq.1) call timer('sync8v  ',1)
        do icand=1,ncand
           sync=candidate(3,icand)
           f1=candidate(1,icand)
@@ -273,6 +275,7 @@ contains
           i3=16
           n3=16
 
+          if(numthreads.eq.1) call timer('ft8bv   ',0)
           call ft8bvar(newdat1,nQSOProgress,nfqso,nftx,napwid,lsubtract,npos,   &
                freqsub,tmpcqdec,tmpmyc,nagainfil,iaptype,f1,xdt,nbadcrc,        &
                lft8sdec,msg37,msg37_2,xsnr,stophint,nthr,lFreeText,ipass,       &
@@ -281,6 +284,7 @@ contains
                nft8rxfsens,ncount,msgsrcvd,lrepliedother,lhashmsg,lqsothread,   &
                lft8lowth,lhighsens,lsubtracted,tmpcqsig,tmpmycsig,tmpqsosig,    &
                lnohiscall,lnomycall,lnohisgrid,qual,iaptype2)
+          if(numthreads.eq.1) call timer('ft8bv   ',1)
           nsnr=nint(xsnr)
           xdt=xdt-0.5
           if(nbadcrc.eq.0) then
@@ -297,36 +301,18 @@ contains
                 ldupe=.false.
                 if(msg37(1:6).eq."      ") ldupe=.true. 
                 if(.not.ldupe .and. ndecodes.gt.0) then
+! same message in one interval means the same transmitter: a second copy adds
+! no information, and a copy at a distant frequency is an AP/OSD ghost
+! (one of the two is false), so suppress every repeat of an identical message
                    do idec=1,ndecodes
-                      if(lhideft8dupes) then
-                         if(msg37.eq.allmessages(idec) .and.                    &
-                              (nsnr.le.allsnrs(idec) .or.                       &
-                              (nsnr.gt.allsnrs(idec) .and.                      &
-                              abs(allfreq(idec)-f1).lt.45.0))) then
-                            if(nsnr.gt.allsnrs(idec) .and.                      &
-                                 abs(allfreq(idec)-f1).lt.45.0) then
-                               allsnrs(idec)=nsnr
-                               allfreq(idec)=f1
-                            endif
-                            ldupe=.true.
-                            exit
+                      if(msg37.eq.allmessages(idec)) then
+                         if(nsnr.gt.allsnrs(idec) .and.                         &
+                              abs(allfreq(idec)-f1).lt.45.0) then
+                            allsnrs(idec)=nsnr
+                            allfreq(idec)=f1
                          endif
-                      else
-                         if(msg37.eq.allmessages(idec) .and.                    &
-                              ((nsnr.le.allsnrs(idec) .and.                     &
-                              abs(allfreq(idec)-f1).lt.45.0) .or.               &
-                              (nsnr.gt.allsnrs(idec) .and.                      &
-                              abs(allfreq(idec)-f1).lt.45.0 .and.               &
-                              numthreads.ne.1))) then
-                            if(nsnr.gt.allsnrs(idec) .and.                      &
-                                 abs(allfreq(idec)-f1).lt.45.0 .and.            &
-                                 numthreads.ne.1) then
-                               allsnrs(idec)=nsnr
-                               allfreq(idec)=f1
-                            endif
-                            ldupe=.true.
-                            exit
-                         endif
+                         ldupe=.true.
+                         exit
                       endif
                    enddo
                 endif
@@ -338,6 +324,7 @@ contains
                    allmessages(ndecodes)=msg37
                    allsnrs(ndecodes)=nsnr
                    allfreq(ndecodes)=f1
+                   allxdt(ndecodes)=xdt+0.5  ! unshifted, for hybrid subtraction
 
                    if(.not.lhidemsg) then
  ! simulated wav tests affected, structure contains data for at least previous and current even|odd intervals

@@ -25,6 +25,13 @@ module ft8_mod1
        nmycnsaptypes(0:5,27),apsymdxstd(58),apsymdxnsr73(77),             &
        apsymdxns732(77),apsymmynsrrr(77),idtonedxcns73(58),               &
        idtonefox73(58),idtonespec(58),nintcount
+! xdt (unshifted) of each MT decode, and the count of MT decodes handed to the
+! hybrid classic pass for subtraction (0 outside the hybrid pass)
+  real allxdt(200)
+  integer :: nmtdec=0
+! band-noise baseline (dB per 3.125 Hz bin) for SNR estimation, computed in
+! sync8var; every thread writes identical full-band values (benign race)
+  real :: sbase8(1920)=-999.0
   integer*1 gen(91,174)
   logical one(0:511,0:8),lqsomsgdcd,first_osd
   logical(1) lapmyc,lagcc,lagccbail,lhound,lenabledxcsearch,              &

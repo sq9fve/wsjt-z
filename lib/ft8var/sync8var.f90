@@ -1,12 +1,15 @@
 subroutine sync8var(nfa,nfb,syncmin,nfqso,candidate,ncand,jzb,jzt,ipass,lqsothread,ncandthin,ndtcenter)
 
-  use ft8_mod1, only : dd8,windowx,facx,icos7,lagcc,lagccbail,nfawide,nfbwide
+  use ft8_mod1, only : dd8,windowx,facx,icos7,lagcc,lagccbail,nfawide,nfbwide,  &
+       sbase8
   include 'ft8_params.f90'
   complex cx(0:NH1)
-  real s(NH1,NHSYM),x(NFFT1),sync2d(NH1,jzb:jzt),red(NH1),candidate0(5,450),candidate(4,460),tall(30),freq,rcandthin,dtcenter
-  integer jpeak(NH1),indx(NH1),ii(1)
+  real s(NH1,NHSYM),x(NFFT1),sync2d(NH1,jzb:jzt),red(NH1),red2(NH1),           &
+       candidate0(5,450),candidate(4,460),tall(30),freq,rcandthin,dtcenter,    &
+       savg8(NH1),sb8tmp(NH1)
+  integer jpeak(NH1),jpeak2(NH1),indx(NH1),ii(1)
   integer, intent(in) :: nfa,nfb,nfqso,jzb,jzt,ipass,ncandthin,ndtcenter
-  logical(1) syncq(NH1,jzb:jzt),redcq(NH1),lcq,lcq2,lpass1,lpass2
+  logical(1) syncq(NH1,jzb:jzt),redcq(NH1),redcq2(NH1),lcq,lcq2,lpass1,lpass2
   logical(1), intent(in) :: lqsothread
   equivalence (x,cx)
 
@@ -31,6 +34,15 @@ subroutine sync8var(nfa,nfb,syncmin,nfqso,candidate,ncand,jzb,jzt,ipass,lqsothre
         s(i,j)=SQRT(real(cx(i))**2 + aimag(cx(i))**2)
       enddo
     enddo
+! band-noise baseline for SNR estimation (same method as the classic decoder);
+! s holds amplitudes here, so s**2 is power
+    savg8=0.
+    do j=1,NHSYM
+      savg8(1:NH1)=savg8(1:NH1) + s(1:NH1,j)**2
+    enddo
+    sb8tmp=0.
+    call baseline(savg8,nfawide,nfbwide,sb8tmp)
+    sbase8=sb8tmp
   endif
   if(ipass.eq.2 .or. ipass.eq.5 .or. ipass.eq.8) then
     do j=1,NHSYM
@@ -164,12 +176,27 @@ subroutine sync8var(nfa,nfb,syncmin,nfqso,candidate,ncand,jzb,jzt,ipass,lqsothre
 !3052 format(3f12.3)
   enddo
 
+! second-best DT peak per bin, at least ~0.2 s away from the primary one:
+! two stations overlapping in frequency but offset in DT otherwise leave
+! only the stronger as a candidate (sync2d is not used again afterwards,
+! so clearing the primary peak's neighbourhood in place is safe)
+  red2=0.; redcq2=.false.
+  do i=iaw,ibw
+    j0=jpeak(i)
+    sync2d(i,max(jzb,j0-4):min(jzt,j0+4))=0.
+    ii=maxloc(sync2d(i,jzb:jzt)) - 1 + jzb
+    j2=ii(1)
+    jpeak2(i)=j2
+    red2(i)=sync2d(i,j2); if(syncq(i,j2)) redcq2(i)=.true.
+  enddo
+
   iz=ibw-iaw+1
   call indexx(red(iaw:ibw),iz,indx)
   ibase=indx(max(1,nint(0.40*iz))) - 1 + iaw ! max is workaround to prevent indx getting out of bounds
   base=red(ibase)
   if(base.lt.1e-8) base=1.0 ! safe division
   red=red/base
+  red2=red2/base
 
   candidate0=0.; k=0; iz=ib-ia+1; lpass1=.false.; lpass2=.false.
   if(rcandthin.lt.0.99) then
@@ -200,6 +227,28 @@ subroutine sync8var(nfa,nfb,syncmin,nfqso,candidate,ncand,jzb,jzt,ipass,lqsothre
       endif
     endif
     if(redcq(n)) candidate0(4,k)=2.
+  enddo
+  ncand=k
+
+! append second-DT candidates for overlapped signals on the same bin
+  n2nd=0
+  do i=1,iz
+    n=ia + indx(iz+1-i) - 1
+    if(red2(n).lt.max(syncmin,1.3)) cycle
+    if(jpeak2(n).lt.-49 .or. jpeak2(n).gt.76) cycle
+    if(k.ge.450 .or. n2nd.ge.60) exit
+    k=k+1; n2nd=n2nd+1
+    candidate0(1,k)=n*df
+    candidate0(2,k)=(jpeak2(n)-1)*tstep
+    candidate0(3,k)=red2(n)
+    if(rcandthin.lt.0.99) then
+      if(lpass2) then
+        candidate0(5,k)=candidate0(3,k)/(abs(candidate0(2,k)-dtcenter)+1.0)**2
+      else
+        candidate0(5,k)=candidate0(3,k)/(abs(candidate0(2,k)-dtcenter)+1.0)
+      endif
+    endif
+    if(redcq2(n)) candidate0(4,k)=2.
   enddo
   ncand=k
 

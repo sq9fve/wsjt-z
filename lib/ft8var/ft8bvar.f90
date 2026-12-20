@@ -17,7 +17,7 @@ subroutine ft8bvar(newdat1,nQSOProgress,nfqso,nftx,napwid,lsubtract,npos,freqsub
        numdeccq,evencq,oddcq,nummycsig,numdecmyc,evenmyc,oddmyc,idtone56,         &
        idtonecqdxcns,evenqso,oddqso,nmycnsaptypes,apsymmyns1,apsymmyns2,          &
        apsymmynsrr73,apsymmyns73,apsymdxstd,apsymdxnsr73,apsymdxns732,ltxing,     &
-       apsymmynsrrr,idtonedxcns73,idtonefox73,idtonespec  !ft8md added
+       apsymmynsrrr,idtonedxcns73,idtonefox73,idtonespec,sbase8  !ft8md added
 
   include 'ft8_params.f90'
   character c77*77,msg37*37,msg37_2*37,msgd*37,msgbase37*37,call_a*12,call_b*12
@@ -26,7 +26,7 @@ subroutine ft8bvar(newdat1,nQSOProgress,nfqso,nftx,napwid,lsubtract,npos,freqsub
   complex cd0(-800:4000),cd1(-800:4000),cd2(-800:4000),cd3(-800:4000),ctwk(32),   &
        csymb(32),cs(0:7,79),csymbr(32),csr(0:7,79),csig(32),csig0(151680),z1,     &
        csymb256(256),cstmp2(0:7,79),csold(0:7,79),cscs(0:7,79)
-  real a(5),s8(0:7,79),s82(0:7,79),s2(0:511),sp(0:7),s81(0:7),snrsync(21),        &
+  real a(5),s8(0:7,79),s8r(0:7,79),s82(0:7,79),s2(0:511),sp(0:7),s81(0:7),snrsync(21), &
        syncw(7),sumkw(7),scoreratiow(7),freqsub(200),s256(0:8),s2563(0:26),       &
        syncavpart(3)
   real bmeta(174),bmetb(174),bmetc(174),bmetd(174)
@@ -368,6 +368,7 @@ subroutine ft8bvar(newdat1,nQSOProgress,nfqso,nftx,napwid,lsubtract,npos,freqsub
         endif
         s8(0:7,k)=abs(csymb(1:8))
      enddo
+     s8r=s8   ! raw copy for SNR: the equalization below rescales tone rows
 
      sp=0.
      do k=0,7
@@ -2332,7 +2333,9 @@ subroutine ft8bvar(newdat1,nQSOProgress,nfqso,nftx,napwid,lsubtract,npos,freqsub
      xsnr=0.001
      xnoi=1.E-8
      xsnrtmp=0.001
+     xsigt=0.0
      do i=1,79
+        xsigt=xsigt+s8r(itone(i),i)**2
         xsig=s8(itone(i),i)**2
         xnoi=(sum(s8(0:7,i)**2) - xsig)/7.0
         if(xnoi.lt.0.01) xnoi=0.01 ! safe division and better accuracy
@@ -2362,6 +2365,28 @@ subroutine ft8bvar(newdat1,nQSOProgress,nfqso,nftx,napwid,lsubtract,npos,freqsub
      else
         if(xsnr.lt.-24.0) xsnr=-24.0
      endif
+! SNR against the band-noise baseline (classic-decoder method): the legacy
+! estimate above measures noise in the neighbouring tone bins of the same
+! 32-point symbol FFT, which saturates on spectral leakage and per-tone
+! equalization and under-reports strong signals by 10-25 dB
+     if(.not.lft8s .and. .not.lft8sd) then
+        ib8=max(1,min(1920,nint(f1/3.125)))
+        if(sbase8(ib8).gt.-998.0) then
+           xbase8=10.0**(0.1*(sbase8(ib8)-40.0))
+           if(xbase8.gt.1.e-30) then
+! 1.72e6 calibrated against the classic decoder on matched decodes
+! (median error 0.0 dB, IQR -2.5..+1.1 dB)
+              arg8=xsigt/xbase8/1.72e6-1.0
+              if(arg8.lt.0.1) arg8=0.001
+              xsnr2v=10.0*log10(arg8)-27.0
+              if(xsnr2v.lt.-24.0) xsnr2v=-24.0
+! only ever raise the legacy value: at the weak end both estimators agree and
+! the false-decode gates below keep their tuned behaviour
+              if(xsnr2v.gt.xsnr) xsnr=xsnr2v
+           endif
+        endif
+     endif
+
      if(lft8s .or. lft8sd) then
         if(xsnr.lt.-22.0) xsnr=xsnrs-1.0 ! correction offset
         if(xsnr.lt.-26.0) xsnr=-26.0

@@ -13,7 +13,7 @@ subroutine multimode_decoder(ss,id2,params,nfsample)
   use q65_decode
 
 !ft8md added 3 uses below
-  use ft8_mod1, only : ndecodes,allmessages,allsnrs,allfreq,mycall12_0,         &
+  use ft8_mod1, only : ndecodes,allmessages,allsnrs,allfreq,nmtdec,mycall12_0,  &
        mycall12_00,hiscall12_0,nmsg,odd,even,oddcopy,evencopy,nlasttx,          &
        lqsomsgdcd,mycalllen1,msgroot,msgrootlen,lapmyc,sumxdtt,avexdt,          &
        nfawide,nfbwide,mycall,hiscall,lhound,mybcall,hisbcall,lenabledxcsearch, &
@@ -60,6 +60,7 @@ subroutine multimode_decoder(ss,id2,params,nfsample)
 
   logical first,firstsd !ft8md
   logical(1) lhoundprev !ft8md
+  logical lhybrid8,la8hyb !ft8md hybrid classic pass after the MT decoder
   integer nutc,ndelay
   type(params_block) :: params
   data ndelay/0/
@@ -130,6 +131,7 @@ subroutine multimode_decoder(ss,id2,params,nfsample)
 
   ncandall=0           !ft8md
   ncandallthr=0        !ft8md
+  lhybrid8=.false.     !ft8md
   
 ! FT8 defaults at start to enable a8 decoding
   if(params%nzhsym.eq.41 .or. params%lmultift8) ltry_a8=.true.
@@ -1148,6 +1150,37 @@ subroutine multimode_decoder(ss,id2,params,nfsample)
            call fillhashvar(numthreads,.true.)
            ncandall=sum(ncandallthr(1:numthreads))
            if(nFT8decd.eq.0) avexdt=0. ! reset to let correct sliding in decoder
+
+! Hybrid pass (Deep only): the classic decoder recovers signals the MT path
+! loses when two stations overlap within a few Hz; ft8_decoded reports only
+! messages that are not already in the MT result (allmessages)
+           if(params%ndepth.ge.3) then
+              la8hyb=.false.
+              lhybrid8=.true.
+              nmtdec=ndecodes   ! MT decodes 1..nmtdec get subtracted and fed
+                                ! to the a7 table by the classic pass
+              call timer('hybrid8 ',0)
+! with disk data there is no wall-clock pressure: run the early pass first,
+! its decodes get subtracted before the full pass (as in the 41/47/50 chain);
+! live decoding skips it because its real-time bail-out would fire anyway
+              if(params%ndiskdat) then
+                 call my_ft8%decode(ft8_decoded,id2,params%nQSOProgress,           &
+                      params%nfqso,params%nftx,newdat,params%nutc,params%nfa,      &
+                      params%nfb,41,params%ndepth,params%emedelay,ncontest,        &
+                      logical(params%nagain),logical(params%lft8apon),la8hyb,      &
+                      logical(params%lapcqonly),params%napwid,mycall,hiscall,      &
+                      hisgrid,params%ndiskdat)
+              endif
+              call my_ft8%decode(ft8_decoded,id2,params%nQSOProgress,params%nfqso, &
+                   params%nftx,newdat,params%nutc,params%nfa,params%nfb,           &
+                   min(params%nzhsym,49),params%ndepth,params%emedelay,ncontest,   &
+                   logical(params%nagain),logical(params%lft8apon),la8hyb,         &
+                   logical(params%lapcqonly),params%napwid,mycall,hiscall,hisgrid, &
+                   params%ndiskdat)
+              call timer('hybrid8 ',1)
+              lhybrid8=.false.
+              nmtdec=0
+           endif
            call timer('decft8  ',1)
         else        ! still FT8 but not ft8md
            call my_ft8%decode(ft8_decoded,id2,params%nQSOProgress,params%nfqso,  &
@@ -1770,6 +1803,20 @@ contains
     decoded0=decoded
     fdiff=freq-params%nfqso
     if(abs(fdiff).lt.3.0) ltry_a8=.false.
+
+! hybrid pass after the MT decoder: report only messages the MT pass missed;
+! register new ones in allmessages so this pass also self-dedupes
+    if(lhybrid8) then
+       do i0=1,ndecodes
+          if(trim(decoded).eq.trim(allmessages(i0))) return
+       enddo
+       if(ndecodes.lt.200) then
+          ndecodes=ndecodes+1
+          allmessages(ndecodes)=decoded
+          allsnrs(ndecodes)=snr
+          allfreq(ndecodes)=freq
+       endif
+    endif
 
     annot='  '
     if(nap.ne.0) then

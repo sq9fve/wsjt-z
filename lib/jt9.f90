@@ -109,8 +109,11 @@ program jt9
 
   type(dec_data), allocatable :: shared_data
   character(len=20) :: datetime=''
-  character(len=12) :: mycall='K1ABC', hiscall='W9XYZ'
-  character(len=6) :: mygrid='', hisgrid='EN37'
+! blank by default: phantom calls made every file-mode decode spend ~0.7 s per
+! cycle in ft8_a8d hunting a QSO partner that does not exist (pass -c/-x/-g
+! to enable the AP/a8 paths for a real QSO)
+  character(len=12) :: mycall='', hiscall=''
+  character(len=6) :: mygrid='', hisgrid=''
   common/patience/npatience,nthreads
   common/decstats/ntry65a,ntry65b,n65a,n65b,num9,numfano
   data npatience/1/,nthreads/1/,wisfile/' '/

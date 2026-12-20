@@ -39,6 +39,9 @@ contains
     use timer_module, only: timer
     use shmem, only: shmem_lock, shmem_unlock
     use ft8_a7
+! MT decodes handed over for subtraction by the hybrid pass (nmtdec=0 otherwise)
+    use ft8_mod1, only: nmtdec, amtmsg=>allmessages, amtfreq=>allfreq,     &
+         amtxdt=>allxdt, amtsnr=>allsnrs
 
     include 'ft8/ft8_params.f90'
 
@@ -67,6 +70,10 @@ contains
     integer itone_save(NN,MAX_EARLY)
     real f1_save(MAX_EARLY)
     real xdt_save(MAX_EARLY)
+    character*37 msgsentm
+    integer*1 msgbitsm(77)
+    integer itonem(NN)
+    integer i3m,n3m
     data nutc0/-1/
 
     save dd,dd1,nutc0,ndec_early,itone_save,f1_save,xdt_save,lsubtracted,  &
@@ -76,7 +83,7 @@ contains
 1001 format("000000_",i6.6)
 
     la8=.true.
-    if(nzhsym .eq. 41) jseq=mod(nutc/5,2)
+    if(nzhsym.eq.41 .or. nzhsym.eq.48 .or. nzhsym.eq.49) jseq=mod(nutc/5,2)
     if(nutc0.eq.-1) then
        msg0=' '
        dt0=0.
@@ -97,6 +104,8 @@ contains
        nutc0=nutc
        dt0(:,jseq,1)=0.
        f0(:,jseq,1)=0.
+       ndec_early=0  ! early decodes of a previous interval must never be
+                     ! subtracted from this one (hybrid 48/49 entry point)
     endif
 
     if(ndepth.eq.1 .and. nzhsym.lt.50) then
@@ -110,10 +119,58 @@ contains
 
     if(nzhsym.le.47) then
        dd=iwave
+! hybrid early call: start from data with the MT decodes removed
+! (no CQ and no very weak ones: see the nzhsym=48/49 block for the reason)
+       if(nzhsym.eq.41 .and. nmtdec.ge.1) then
+          call timer('sub_ft8m',0)
+          do i=1,nmtdec
+             if(index(amtmsg(i),'<').gt.0) cycle
+             msg37=amtmsg(i)
+             if(msg37(1:3).eq.'CQ ' .or. amtsnr(i).le.-20) cycle
+             call genft8(msg37,i3m,n3m,msgsentm,msgbitsm,itonem)
+             if(msgsentm.ne.msg37) cycle
+             call subtractft8(dd,itonem,amtfreq(i),amtxdt(i),.true.)
+          enddo
+          call timer('sub_ft8m',1)
+       endif
        dd1=dd
     endif
 
-    if(nzhsym.eq.41) then
+! nzhsym=48/49: full decode used by the hybrid pass after the MT decoder.
+! If an early (41) hybrid call preceded it, subtract its decodes first,
+! like the regular 41/47/50 chain; otherwise start from fresh data.
+    if(nzhsym.eq.48 .or. nzhsym.eq.49) then
+       dd=iwave
+! subtract the MT decoder's decodes (strong overlapped signals mask weak ones)
+! and feed them to the a7 table for the next interval
+       if(nmtdec.ge.1) then
+          call timer('sub_ft8m',0)
+          do i=1,nmtdec
+             if(index(amtmsg(i),'<').gt.0) cycle
+             msg37=amtmsg(i)
+             call ft8_a7_save(jseq,amtxdt(i)-0.5,amtfreq(i),msg37)
+! never subtract CQ or very weak MT decodes: the MT hint decoder's rare false
+! decodes are resurrected CQs, and subtracting one destroys the real signal
+! underneath; real strong CQs get subtracted by this decoder's own passes
+             if(msg37(1:3).eq.'CQ ' .or. amtsnr(i).le.-20) cycle
+             call genft8(msg37,i3m,n3m,msgsentm,msgbitsm,itonem)
+             if(msgsentm.ne.msg37) cycle
+             call subtractft8(dd,itonem,amtfreq(i),amtxdt(i),.true.)
+          enddo
+          call timer('sub_ft8m',1)
+       endif
+       if(ndec_early.ge.1) then
+          call timer('sub_ft8h',0)
+          do i=1,ndec_early
+             call subtractft8(dd,itone_save(1,i),f1_save(i),xdt_save(i),.true.)
+          enddo
+          call timer('sub_ft8h',1)
+       endif
+       dd1=dd
+    endif
+
+    if(nzhsym.eq.41 .or. ((nzhsym.eq.48 .or. nzhsym.eq.49) .and.          &
+         ndec_early.eq.0)) then
        ndecodes=0
        allmessages='                                     '
        allsnrs=0
@@ -248,7 +305,7 @@ contains
    
 900 continue
 
-   if(lft8apon .and. ncontest.ne.6 .and. ncontest.ne.7 .and. nzhsym.eq.50 .and. &
+   if(lft8apon .and. ncontest.ne.6 .and. ncontest.ne.7 .and. nzhsym.ge.48 .and. &
         ndec(jseq,0).ge.1) then
       newdat=.true.
       do i=1,ndec(jseq,0)

@@ -307,7 +307,8 @@ QString DisplayText::appendWorkedB4 (QString message, QString call, QString cons
     call=call.mid(0,i0);
   }
   if(call.length()<3) return message;
-  if(!call.contains(QRegExp("[0-9]|[A-Z]"))) return message;
+  static const QRegularExpression reAlnum{"[0-9]|[A-Z]"}; // compiled once
+  if(!call.contains(reAlnum)) return message;
 
   auto const& looked_up = logBook.countries ()->lookup (call);
   logBook.match (call, currentMode, grid, looked_up, callB4, countryB4, gridB4, continentB4, CQZoneB4, ITUZoneB4);
@@ -469,10 +470,8 @@ void DisplayText::displayDecodedText(DecodedText const& decodedText, QString con
   QColor fg;
   bool CQcall = false;
 
-	// Z 
-  qDebug() << "incl73 value:" << incl73;
-	
-  auto is_73 = decodedText.messageWords().filter (QRegularExpression {"^(73|RR73)$"}).size();
+  static const QRegularExpression re73{"^(73|RR73)$"}; // compiled once
+  auto is_73 = decodedText.messageWords().filter (re73).size();
   if (decodedText.string ().contains (" CQ ")
       || decodedText.string ().contains (" CQDX ")
       || decodedText.string ().contains (" QRZ ")

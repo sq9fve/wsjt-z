@@ -3637,8 +3637,9 @@ void MainWindow::update_mode_switch_status_label ()
     {
       ui->pb_BandChangeNow->setVisible (true);
       QString bhText = ui->pte_bandHopper->toPlainText ();
-      QStringList bhList = bhText.split (QRegExp {"[\r\n]"}, SkipEmptyParts);
-      int now = QDateTime::currentDateTimeUtc ().toString ("hh").toInt ();
+      // toPlainText uses '\n' separators; trimmed() below strips any stray '\r'
+      QStringList bhList = bhText.split ('\n', SkipEmptyParts);
+      int now = QDateTime::currentDateTimeUtc ().time ().hour ();
       int targeth = -1;
       QString target;
 
@@ -5428,6 +5429,12 @@ void MainWindow::activeWorked(QString call, QString band)
   m_activeCall[call].bands=QString::fromLatin1(ba);
 }
 
+// compiled once; inline QRegularExpression temporaries would recompile on
+// every decoded line
+static const QRegularExpression kRe4Digits{"\\d\\d\\d\\d"};
+static const QRegularExpression kRe8WordChars{"\\w\\w\\w\\w\\w\\w\\w\\w"};
+static const QRegularExpression kReContestMsg{"\\d\\d\\d \\d\\d\\d"};
+
 void MainWindow::readFromStdout()                             //readFromStdout
 {
   bool bDisplayPoints = false;
@@ -5620,7 +5627,7 @@ void MainWindow::readFromStdout()                             //readFromStdout
       write_all("Rx", line_read.trimmed());
       int ntime=6;
       if(m_TRperiod>=60) ntime=4;
-      if (line_read.left(ntime) != m_tBlankLine && QString::fromUtf8(line_read.constData()).left(4).contains(QRegularExpression {"\\d\\d\\d\\d"})) {
+      if (line_read.left(ntime) != m_tBlankLine && QString::fromUtf8(line_read.constData()).left(4).contains(kRe4Digits)) {
           ui->decodedTextBrowser->new_period ();
           if (m_specOp == SpecOp::FOX and m_ActiveStationsWidget != NULL) { // clear the ActiveStations window
             m_ActiveStationsWidget->clearStations();
@@ -5669,8 +5676,8 @@ void MainWindow::readFromStdout()                             //readFromStdout
               || (m0.contains("<...>") && m0.contains(" R "))                  // hash and R
               || (m0.contains("<...>") && m0.contains("/P "))                  // hash and /P
               || (m0.contains("<...>") && m0.contains(";"))                    // hash and ;
-              || m0.contains(QRegularExpression {"\\w\\w\\w\\w\\w\\w\\w\\w"})  // 8-char invalid call
-              || m0.contains(QRegularExpression {"\\d\\d\\d \\d\\d\\d"})       // contest msg
+              || m0.contains(kRe8WordChars)  // 8-char invalid call
+              || m0.contains(kReContestMsg)       // contest msg
               || drop_far_dt)
              && (snr < -15))
             || ((m0.contains("/R ") || m0.contains(" R ")) && snr < -18)       // /R / contest call
@@ -6547,7 +6554,9 @@ void MainWindow::guiUpdate()
   m_s6=fmod(tsec,6.0);
   int nseq = fmod(double(nsec),m_TRperiod);
   m_tRemaining=m_TRperiod - fmod(tsec,m_TRperiod);
-  update_mode_switch_status_label ();
+  // update_mode_switch_status_label moved to the once-per-second block below:
+  // it re-parses the band-hopper text and reads six widgets, and nothing it
+  // shows changes faster than once a second
 
   // Reset FT8 MTD dedup buffer on period boundaries (~2 s before the cycle's
   // early decode fires). Mirrors wsjtx-improved:8296. Paired with removing the
@@ -6610,9 +6619,15 @@ void MainWindow::guiUpdate()
   if(m_transmitting or m_auto or m_tune) {
     m_dateTimeLastTX = now;
 
-// Check for "txboth" (FT4 testing purposes only)
-    QFile f(m_appDir + "/txboth");
-    if(f.exists() and fmod(tsec,m_TRperiod) < (0.5 + 105.0*576.0/12000.0)) m_bTxTime=true;
+// Check for "txboth" (FT4 testing purposes only); a disk stat 10x/s is
+// wasteful for a developer hook, so re-check at most every 5 s
+    static bool txboth_exists = false;
+    static qint64 txboth_checked_ms = -10000;
+    if (ms - txboth_checked_ms > 5000 || ms < txboth_checked_ms) {
+      txboth_exists = QFile::exists (m_appDir + "/txboth");
+      txboth_checked_ms = ms;
+    }
+    if(txboth_exists and fmod(tsec,m_TRperiod) < (0.5 + 105.0*576.0/12000.0)) m_bTxTime=true;
 
 // Don't transmit another mode in the 30 m WSPR sub-band
     Frequency onAirFreq = m_freqNominal + ui->TxFreqSpinBox->value();
@@ -6632,7 +6647,7 @@ void MainWindow::guiUpdate()
 
     if(m_mode=="FT8" and SpecOp::FOX==m_specOp) {
 // Don't allow Fox mode in any of the default FT8 sub-bands.
-      QVector<qint32> ft8Freq = {1840000,3573000,7074000,10136000,14074000,18100000,21074000,24915000,28074000,50313000,70154000};
+      static QVector<qint32> const ft8Freq = {1840000,3573000,7074000,10136000,14074000,18100000,21074000,24915000,28074000,50313000,70154000};
       bool fox_band_conflict = false;
       qint32 conflict_freq = 0;
       for(int i=0; i<ft8Freq.length()-1; i++) {
@@ -6666,22 +6681,21 @@ void MainWindow::guiUpdate()
     auto const wd_limit = watchdog ();
     bool const wd_enabled = wd_limit > 0.0 && m_mode!="WSPR" && m_mode!="FST4W";
     bool const wd_paused = ui->cbAutoCQ->isChecked() && m_QSOProgress == CALLING;
-    auto const now_utc = QDateTime::currentDateTimeUtc ();
     if (wd_enabled && !wd_paused) {
       if (!m_watchdogAnchorUtc.isValid ()) {
-        m_watchdogAnchorUtc = now_utc;
+        m_watchdogAnchorUtc = now;
       }
-      auto elapsed_seconds = m_watchdogAnchorUtc.secsTo (now_utc);
+      auto elapsed_seconds = m_watchdogAnchorUtc.secsTo (now);
       if (elapsed_seconds < 0) {
-        m_watchdogAnchorUtc = now_utc;
+        m_watchdogAnchorUtc = now;
         elapsed_seconds = 0;
       }
       m_idleMinutes = qMin (wd_limit, elapsed_seconds / 60.0);
     } else {
       m_idleMinutes = 0.0;
-      m_watchdogAnchorUtc = now_utc;
+      m_watchdogAnchorUtc = now;
     }
-    update_watchdog_label ();
+    // label refresh happens in the once-per-second block below
     if (wd_enabled && m_idleMinutes >= wd_limit) {
       if (ui->cbAutoCQ->isChecked()) {
         if (m_bTxTime) {
@@ -7194,6 +7208,15 @@ void MainWindow::guiUpdate()
   if(nsec != m_sec0) {
 //    qDebug() << "AAA" << nsec%60 << ui->cbWorkDupes->isChecked();
 
+    // once-per-second label refreshes (moved out of the 100 ms path)
+    update_mode_switch_status_label ();
+    update_watchdog_label ();
+    // setStyleSheet invalidates the widget's whole style resolution, so only
+    // call it when the sheet actually changes
+    auto setTxStatusStyle = [this] (QString const& ss) {
+      if (tx_status_label.styleSheet () != ss) tx_status_label.setStyleSheet (ss);
+    };
+
     // prevent tuning on top of a SuperFox message
     if (SpecOp::HOUND==m_specOp && sfox && m_tune) {
       QDateTime now = QDateTime::currentDateTimeUtc();
@@ -7247,7 +7270,7 @@ void MainWindow::guiUpdate()
 
     if(m_transmitting) {
         // Z
-        progressBar.setStyleSheet(red);
+        if (progressBar.styleSheet() != red) progressBar.setStyleSheet(red);
       char s[42];
       if(SpecOp::FOX==m_specOp and ui->tabWidget->currentIndex()==1) {
         snprintf(s,sizeof(s),"Tx:  %d Slots",foxcom_.nslots);
@@ -7257,11 +7280,11 @@ void MainWindow::guiUpdate()
       m_nsendingsh=0;
       if(s[4]==64) m_nsendingsh=1;
       if(m_nsendingsh==1 or m_currentMessageType==7) {
-        tx_status_label.setStyleSheet("QLabel{color: #000000; background-color: #66ffff}");
+        setTxStatusStyle("QLabel{color: #000000; background-color: #66ffff}");
       } else if(m_nsendingsh==-1 or m_currentMessageType==6) {
-        tx_status_label.setStyleSheet("QLabel{color: #000000; background-color: #ffccff}");
+        setTxStatusStyle("QLabel{color: #000000; background-color: #ffccff}");
       } else {
-        tx_status_label.setStyleSheet("QLabel{color: #000000; background-color: #ffff33}");
+        setTxStatusStyle("QLabel{color: #000000; background-color: #ffff33}");
       }
       if(m_tune) {
         tx_status_label.setText("Tx: TUNE");
@@ -7280,20 +7303,20 @@ void MainWindow::guiUpdate()
       }
     } else if(m_monitoring) {
         // Z
-        progressBar.setStyleSheet(green);
+        if (progressBar.styleSheet() != green) progressBar.setStyleSheet(green);
       if (!m_tx_watchdog) {
-        tx_status_label.setStyleSheet("QLabel{color: #000000; background-color: #00ff00}");
+        setTxStatusStyle("QLabel{color: #000000; background-color: #00ff00}");
         auto t = tr ("Receiving");
         if(m_mode=="MSK144") {
           int npct=int(100.0*m_fCPUmskrtd/0.298667);
-          if(npct>90) tx_status_label.setStyleSheet("QLabel{color: #000000; background-color: #ff0000}");
+          if(npct>90) setTxStatusStyle("QLabel{color: #000000; background-color: #ff0000}");
           t += QString {"   %1%"}.arg (npct, 2);
         }
         tx_status_label.setText (t);
       }
       transmitDisplay(false);
     } else if (!m_diskData && !m_tx_watchdog) {
-      tx_status_label.setStyleSheet("");
+      setTxStatusStyle("");
       tx_status_label.setText("");
     }
 

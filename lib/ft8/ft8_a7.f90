@@ -42,7 +42,10 @@ subroutine ft8_a7_save(jseq,dt,f,msg)
 ! Add this decode to current table for this sequence
   ndec(j,1)=ndec(j,1)+1                  !Number of decodes in this sequence
   i=ndec(j,1)                            !i is index of a new table entry
-  if(i.gt.MAXDEC) return                 !Prevent table overflow (indexes start at 1)
+  if(i.gt.MAXDEC) then                   !Prevent table overflow (indexes start at 1)
+     ndec(j,1)=MAXDEC                    !readers loop up to ndec, so it must
+     return                              !never exceed the array bound
+  endif
 
   dt0(i,j,1)=dt                          !Save dt in table
   f0(i,j,1)=f                            !Save f in table

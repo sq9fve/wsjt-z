@@ -1,4 +1,19 @@
 == Changelog
+V2.0.22
+[features]
+- Hybrid FT8 decode pass (Deep + multithreaded decoder): after the multithreaded JTDX decoder finishes, its decodes are subtracted from the signal and the classic WSJT-X decoder runs on the residual, recovering strong stations lost in near-frequency collisions (3-25 Hz apart). On the reference 20 m sample set this raises unique decodes from 322 to 342 per 13 cycles (+6%, +10% vs the classic decoder alone).
+- Second time-offset (DT) sync candidates: the FT8 sync search now also tries the second-best DT peak per frequency bin, catching overlapping transmissions with different start times.
+- Previous-interval message fragments (a7 decoder) are now fed from multithreaded decodes as well, and the a7 pass runs on early decode stages, not only at the end of the interval.
+[fixes]
+- Duplicate and ghost decodes in multithreaded FT8 are gone: any repeat of an identical message within one interval is now treated as a duplicate regardless of frequency, removing AP "ghost" copies of real messages printed at random frequencies with wild DT values (~10 false prints per pass on the reference set).
+- Resurrected false CQ messages from the hint decoder are no longer subtracted from the signal, so the real transmission underneath is preserved and decoded.
+- SNR reports from the multithreaded FT8 decoder were under-reported by a median of 15 dB (up to 25 dB on strong signals) because noise was estimated from neighbouring tone bins that saturate on spectral leakage. SNR is now computed against the band-noise baseline like the classic decoder (calibrated to it, median error 0 dB); reports sent in QSOs now match WSJT-X.
+- Fixed an out-of-bounds write in the a7 decoder's message store when more than 200 messages were saved in one interval.
+[performance]
+- Removed a phantom K1ABC/W9XYZ QSO initialisation in jt9 that wasted ~0.7 s per decode cycle in the a8 decoder.
+- GUI: band-activity window no longer fires a debug print on every decoded line; regular expressions in the decode hot path are compiled once; the 100 ms GUI tick avoids redundant stylesheet updates and re-stats the tx-both lockout file every 5 s instead of every tick; band hopper string handling simplified.
+- Added internal decoder stage timers (active in single-thread diagnostics runs only).
+
 V2.0.21
 [fixes]
 - PSK Reporter band-activity feed works again: the widget now queries the documented https://retrieve.pskreporter.info/query endpoint instead of the retired pskquery5.pl script (which stopped responding around Oct 22), requests only reception reports of your own call (senderCallsign + rronly=1) to cut response size and server load, and identifies the app via an appcontact parameter — the migration recommended by PSK Reporter's author Philip Gladstone in issue #170 (PR #171, SpudGunMan; follow-up on master removed the conflicting legacy "callsign" parameter and pointed appcontact at the project page).
