@@ -28,7 +28,7 @@ subroutine ft8bvar(newdat1,nQSOProgress,nfqso,nftx,napwid,lsubtract,npos,freqsub
        csymb256(256),cstmp2(0:7,79),csold(0:7,79),cscs(0:7,79)
   real a(5),s8(0:7,79),s8r(0:7,79),s82(0:7,79),s2(0:511),sp(0:7),s81(0:7),snrsync(21), &
        syncw(7),sumkw(7),scoreratiow(7),freqsub(200),s256(0:8),s2563(0:26),       &
-       syncavpart(3)
+       syncavpart(3),p79(79),ptmp79(79)
   real bmeta(174),bmetb(174),bmetc(174),bmetd(174)
   real llra(174),llrb(174),llrc(174),llrd(174),llrz(174)
   real qual !ft8md  
@@ -2335,7 +2335,7 @@ subroutine ft8bvar(newdat1,nQSOProgress,nfqso,nftx,napwid,lsubtract,npos,freqsub
      xsnrtmp=0.001
      xsigt=0.0
      do i=1,79
-        xsigt=xsigt+s8r(itone(i),i)**2
+        p79(i)=s8r(itone(i),i)**2
         xsig=s8(itone(i),i)**2
         xnoi=(sum(s8(0:7,i)**2) - xsig)/7.0
         if(xnoi.lt.0.01) xnoi=0.01 ! safe division and better accuracy
@@ -2346,6 +2346,29 @@ subroutine ft8bvar(newdat1,nQSOProgress,nfqso,nftx,napwid,lsubtract,npos,freqsub
         endif
         xsnrtmp=xsnrtmp+xsnr
      enddo
+
+! robust total signal power for the baseline SNR estimate: a symbol whose
+! power is far above the median is stale buffer content or a QRM burst, not
+! signal (a live decode can see the tail of the previous interval in dd),
+! so leave it out and rescale; a real transmission has even power and is
+! unaffected, keeping the 1.72e6 calibration valid
+     ptmp79=p79
+     do isa=1,78
+        do isb=isa+1,79
+           if(ptmp79(isb).lt.ptmp79(isa)) then
+              ptswp=ptmp79(isa); ptmp79(isa)=ptmp79(isb); ptmp79(isb)=ptswp
+           endif
+        enddo
+     enddo
+     pmed79=ptmp79(40)
+     nps8=0
+     do isa=1,79
+        if(pmed79.le.0.0 .or. p79(isa).le.50.0*pmed79) then
+           xsigt=xsigt+p79(isa)
+           nps8=nps8+1
+        endif
+     enddo
+     if(nps8.ge.40 .and. nps8.lt.79) xsigt=xsigt*79.0/nps8
 
      xsnr=xsnrtmp/79.0-1.0
      xsnr=10.0*log10(xsnr)-26.5

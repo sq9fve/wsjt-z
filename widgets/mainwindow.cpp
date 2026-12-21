@@ -6305,6 +6305,24 @@ void MainWindow::auto_sequence (DecodedText const& message, unsigned start_toler
     bool const directed_to_me = sender_is_me || target_is_me;
 
     if (m_QSOProgress == SIGNOFF && !m_lastCall.isEmpty() && hiscall == m_lastCall) {
+      // The station we just logged is still sending RRR/RR73: they did not copy
+      // our 73, so repeat it instead of moving on to the next call.
+      if (addressed_to_me
+          && w2.contains (QRegularExpression {"^RR(?:R|73)$"})
+          && SpecOp::NONE == m_specOp
+          && ui->cbAutoSeq->isChecked ()
+          && (ui->cbAutoCall->isChecked () || ui->cbAutoCQ->isChecked ())) {
+        if (m_zdebug) log(QString("auto_sequence: %1 repeated %2 after logged signoff: repeating our 73").arg(hiscall).arg(w2));
+        if (Radio::base_callsign (ui->dxCallEntry->text ()) != Radio::base_callsign (m_lastCall)) {
+          // DX was already cleared or retargeted: restore it so Tx5 reads "<lastCall> <mycall> 73"
+          ui->dxCallEntry->setText (m_lastCall);
+          genStdMsgs (m_rptSent);
+        }
+        m_ntx = 5;
+        ui->txrb5->setChecked (true);
+        auto_tx_mode (true);
+        return;
+      }
       if (m_zdebug) log(QString("auto_sequence: ignoring late duplicate response after logged signoff for %1").arg(hiscall));
       return;
     }

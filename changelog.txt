@@ -1,4 +1,9 @@
 == Changelog
+V2.0.23
+[fixes]
+- Auto Call no longer abandons a station that is still sending RR73: when the station just logged repeats RRR/RR73 (it did not copy our 73), WSJT-Z repeats the 73 instead of immediately calling the next station, so the QSO completes in both logs — restoring the behaviour of the 1.x versions. All other late messages after sign-off are still ignored, so the contest-mode sign-off fix is preserved.
+- Faint stations are no longer reported with wildly inflated SNR (e.g. -2 instead of -23) by the multithreaded FT8 decoder: the band-baseline SNR estimate now uses a robust signal-power sum that excludes symbols far above the median power (stale buffer content past the end of the receive interval, QRM bursts). Strong-signal SNR calibration from 2.0.22 is unaffected, and the report never falls below the legacy estimate.
+
 V2.0.22
 [features]
 - Hybrid FT8 decode pass (Deep + multithreaded decoder): after the multithreaded JTDX decoder finishes, its decodes are subtracted from the signal and the classic WSJT-X decoder runs on the residual, recovering strong stations lost in near-frequency collisions (3-25 Hz apart). On the reference 20 m sample set this raises unique decodes from 322 to 342 per 13 cycles (+6%, +10% vs the classic decoder alone).
