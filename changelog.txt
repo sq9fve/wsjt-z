@@ -1,4 +1,14 @@
 == Changelog
+V2.0.24
+[fixes]
+- OmniRig: the rig frequency-resolution probe compared an unsigned frequency difference against negative values, so the "truncated" resolution cases could never match; the comparison is now signed (surfaced as a hard error by the new compiler).
+- MAP65: decode0 declared its ss/savg arrays with an undefined NFFT dimension, silently accepted by the old gfortran; it is now fixed to the callers' value (32768).
+[tooling]
+- 64-bit Windows binaries are now built with a modern MinGW GCC/gfortran 16.2 toolchain (winlibs, MSVCRT; previously GCC 8.1, unchanged since the original JTSDK). The newer code generator addresses antivirus false positives reported against the installers (GitHub issue #155) and produces slightly faster decoder code. Qt remains 5.15.2. Decoder output verified identical to the previous toolchain on the reference sample set.
+- Fortran build gained -fallow-argument-mismatch on gfortran >= 10, which treats the legacy Fortran 77 argument-type mismatches in the WSJT-X/JTDX heritage code as warnings instead of hard errors.
+- Executables are now stripped at link time (-s): wsjtx.exe shrinks from 70 to 59 MB, the installers by ~2 MB, and the symbol tables that fed antivirus machine-learning heuristics are gone. Combined effect on VirusTotal (win64 installer): 15/66 engines for 2.0.23 down to 5/67 generic-ML-only detections for 2.0.24; the individual binaries scan clean (wsjtx.exe 0/68, jt9.exe 1/70) — the remaining installer detections trigger on the NSIS container and have been reported to the vendors as false positives. The win32 installers were never flagged (0/64 for 2.0.23, 0/63 for 2.0.24).
+- The installer now bundles the GCC runtime DLLs of the compiler that actually built the release (the Qt kit's stale copies were silently packaged before).
+
 V2.0.23
 [fixes]
 - Auto Call no longer abandons a station that is still sending RR73: when the station just logged repeats RRR/RR73 (it did not copy our 73), WSJT-Z repeats the 73 instead of immediately calling the next station, so the QSO completes in both logs — restoring the behaviour of the 1.x versions. All other late messages after sign-off are still ignored, so the contest-mode sign-off fix is preserved.

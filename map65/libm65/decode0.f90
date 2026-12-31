@@ -2,6 +2,7 @@ subroutine decode0(dd,ss,savg,nstandalone)
 
   use timer_module, only: timer
   parameter (NSMAX=60*96000)
+  parameter (NFFT=32768)                !Must match the callers (m65.f90, m65a.f90)
 
   real*4 dd(4,NSMAX),ss(4,322,NFFT),savg(4,NFFT)
   real*8 fcenter

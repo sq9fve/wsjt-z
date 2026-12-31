@@ -1,5 +1,13 @@
 get_target_property (QtCore_location Qt5::Core LOCATION)
 get_filename_component (QtCore_location ${QtCore_location} PATH)
+if (WIN32 AND CMAKE_Fortran_COMPILER)
+  # Resolve the GCC runtime DLLs (libstdc++-6, libgcc_s_seh-1, libwinpthread-1, ...)
+  # from the compiler actually used for this build; the Qt binary kit directory
+  # (added next) carries its own stale copies of the same DLLs and the first
+  # directory holding a given DLL wins during fixup_bundle.
+  get_filename_component (gcc_runtime_bin_dir ${CMAKE_Fortran_COMPILER} DIRECTORY)
+  list (APPEND fixup_library_dirs ${gcc_runtime_bin_dir})
+endif ()
 list (APPEND fixup_library_dirs ${QtCore_location})
 
 if (APPLE OR WIN32)

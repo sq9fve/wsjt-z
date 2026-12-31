@@ -76,7 +76,7 @@ set (PROJECT_MANUAL_DIRECTORY_URL https://groups.io/g/WSJT-Z)
 set (PROJECT_SAMPLES_URL https://sourceforge.net/projects/wsjt/files/)
 #set (PROJECT_SAMPLES_UPLOAD_DEST frs.sourceforge.net:/home/frs/project/wsjt/)
 # WSJT-Z mod version suffix shown in UI and package metadata.
-set (VERSION_Z "2.0.23")
+set (VERSION_Z "2.0.24")
 message (STATUS "******************************************************")
 message (STATUS "Building ${PROJECT_BUNDLE_NAME} ${VERSION_Z} (base WSJT-X ${PROJECT_VERSION}) for ${CMAKE_SYSTEM_NAME}-${PROJECT_ARCHITECTURE}")
 message (STATUS "******************************************************")
@@ -1051,6 +1051,12 @@ set (CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 set (CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra")
 
 set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Werror -Wall -Wextra -fexceptions -frtti")
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT CMAKE_CXX_COMPILER_VERSION VERSION_LESS 12)
+  # Newer GCC's interprocedural analyzers raise object-size warnings on
+  # Qt container iterators (e.g. std::copy from QByteArray) that are provably
+  # in-bounds; keep them visible as warnings but don't fail the -Werror build.
+  set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-error=stringop-overflow -Wno-error=array-bounds -Wno-error=dangling-pointer -Wno-error=maybe-uninitialized")
+endif ()
 
 if (NOT APPLE)
   set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-pragmas")
@@ -1081,6 +1087,12 @@ endif ()
 # Fortran setup
 #
 set (General_FFLAGS "-Wall -Wno-conversion -fno-second-underscore")
+
+if (CMAKE_Fortran_COMPILER_ID STREQUAL "GNU" AND NOT CMAKE_Fortran_COMPILER_VERSION VERSION_LESS 10)
+  # gfortran >= 10 turns legacy argument-type mismatches (pervasive in this
+  # Fortran 77 heritage code) into hard errors; downgrade them to warnings.
+  set (General_FFLAGS "${General_FFLAGS} -fallow-argument-mismatch")
+endif ()
 
 # FFLAGS depend on the compiler
 get_filename_component (Fortran_COMPILER_NAME ${CMAKE_Fortran_COMPILER} NAME)
@@ -1139,6 +1151,13 @@ endif (Fortran_COMPILER_NAME MATCHES "gfortran.*")
 if (NOT APPLE)
   set (CMAKE_EXE_LINKER_FLAGS_RELEASE "${CMAKE_EXE_LINKER_FLAGS_RELEASE} -Wl,--gc-sections")
   set (CMAKE_EXE_LINKER_FLAGS_MINSIZEREL "${CMAKE_EXE_LINKER_FLAGS_MINSIZEREL} -Wl,--gc-sections")
+  if (WIN32)
+    # Strip symbol tables at link time (-s): CPACK_STRIP_FILES is not honoured
+    # reliably by this CPack/NSIS combination, and the ~11 MB of symbols in
+    # wsjtx.exe feed antivirus ML false positives on unsigned binaries (#155).
+    set (CMAKE_EXE_LINKER_FLAGS_RELEASE "${CMAKE_EXE_LINKER_FLAGS_RELEASE} -s")
+    set (CMAKE_EXE_LINKER_FLAGS_MINSIZEREL "${CMAKE_EXE_LINKER_FLAGS_MINSIZEREL} -s")
+  endif ()
 endif (NOT APPLE)
 
 
@@ -1217,6 +1236,12 @@ set (QT_MKSPECS_DIR ${QT_DATA_DIR}/mkspecs)
 
 # project definitions
 add_definitions (-DQT5 -DCMAKE_BUILD -DBIGSYM=1 -DBOOST_ALL_DYN_LINK)
+if (WIN32)
+  # The prebuilt mgw8 Boost.Log DLLs were built against the NT5-level WinAPI and
+  # export the v2_mt_nt5 ABI namespace; MinGW >= 10 headers default to NT6+, which
+  # changes the mangled namespace and breaks linking. Pin Boost to the DLLs' level.
+  add_definitions (-DBOOST_USE_WINAPI_VERSION=0x0502)
+endif ()
 if (CMAKE_HOST_UNIX)
   add_definitions (-DUNIX)
 elseif (CMAKE_HOST_WIN32)
@@ -1921,6 +1946,9 @@ endif ()
 #
 set (CPACK_PACKAGE_DESCRIPTION_FILE "${CMAKE_SOURCE_DIR}/package_description.txt")
 set (CPACK_MONOLITHIC_INSTALL 1)
+# Strip symbol tables from packaged executables: ~11 MB smaller wsjtx.exe and
+# fewer antivirus ML false positives on the unsigned MinGW binaries (issue #155).
+set (CPACK_STRIP_FILES TRUE)
 ## Z
 set (CPACK_PACKAGE_NAME "wsjtz")
 set (CPACK_PACKAGE_VERSION_Z "${VERSION_Z}")
